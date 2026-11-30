@@ -77,6 +77,7 @@ td.d{font-size:12px}
 <body><div class="wrap">
 <div class="bar">
 <button class="p" onclick="exporter()" title="تصدير التعديلات" aria-label="تصدير التعديلات"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12"/><path d="M7 10l5 5 5-5"/><path d="M5 20h14"/></svg></button>
+<button onclick="partager()" title="مشاركة عبر واتساب" aria-label="مشاركة" class="p"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="M8.6 10.5l6.8-4"/><path d="M8.6 13.5l6.8 4"/></svg></button>
 <button onclick="document.getElementById('f').click()" title="استيراد" aria-label="استيراد"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V3"/><path d="M7 8l5-5 5 5"/><path d="M5 20h14"/></svg></button>
 <input type="file" id="f" accept=".json" style="display:none" onchange="importer(this)">
 <button onclick="window.print()" title="طباعة" aria-label="طباعة"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 9V3h10v6"/><rect x="4" y="9" width="16" height="8" rx="2"/><path d="M7 14h10v7H7z"/></svg></button>
@@ -291,6 +292,27 @@ st.addEventListener('touchcancel', ()=>{ sx = null; });
   });
   el.addEventListener('keydown', e=>{ if (e.key === 'Enter' && id !== 'pp') { e.preventDefault(); el.blur(); } });
 });
+function buildExport(){
+  return {poemes: POEMS.map(p=>{
+    const P = ed.poems[p.id];
+    return {id: p.id, titre: P.title, sous_titres: P.subs, signature: P.sign, date: P.date,
+      vers: P.rows.map((r,i)=>({i: i+1, s: r.s, a: r.a, modifie: r.s !== p.verses[i].s || r.a !== p.verses[i].a}))};
+  }), dernier: ed.last};
+}
+async function partager(){
+  const json = JSON.stringify(buildExport(), null, 2);
+  const file = new File([json], 'corrections-recueil.json', {type: 'application/json'});
+  try {
+    if (navigator.canShare && navigator.canShare({files: [file]})) {
+      await navigator.share({files: [file], title: 'تصحيحات القصائد', text: 'تصحيحات القصائد'});
+      return;
+    }
+  } catch (e) {
+    if (e && e.name === 'AbortError') return; // l'utilisateur a fermé la fenêtre
+  }
+  exporter(); // repli : téléchargement du fichier
+  alert('تم تنزيل الملف. أرسله عبر واتساب كمستند.');
+}
 function exporter(){
   const out = {poemes: POEMS.map(p=>{
     const P = ed.poems[p.id];
