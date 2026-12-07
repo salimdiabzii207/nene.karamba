@@ -200,9 +200,9 @@ const $ = id => document.getElementById(id);
 const ar = n => String(n);
 
 /* ---------- serveur de corrections ---------- */
-function getCode(){
+function getCode(msg){
   let code = localStorage.getItem('poete-code');
-  if (!code) { code = prompt('رمز الدخول :'); if (!code) return null; code = code.trim(); localStorage.setItem('poete-code', code); }
+  if (!code) { code = prompt(msg || 'أدخل رمز الدخول :'); if (!code) return null; code = code.replace(/\s+/g, ' ').trim(); if (!code) return null; localStorage.setItem('poete-code', code); }
   return code;
 }
 function markPending(pid, i, k){ ed.pending = ed.pending || {}; ed.pending[pid+':'+i+':'+k] = 1; updCount(); }
@@ -235,11 +235,14 @@ async function saveAll(){
   if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
   const keys = pendingKeys();
   if (!keys.length && !ed.orderPending) { toast('كل التعديلات محفوظة على الخادم'); return; }
-  const code = getCode();
-  if (!code) { toast('لم يتم الحفظ: رمز الدخول مطلوب', true); return; }
-  const btn = $('sv'); btn.disabled = true;
-  toast('جارٍ الحفظ...');
+  const btn = $('sv');
   let fail = 0, bad = false;
+  for (let attempt = 0; attempt < 2; attempt++){
+  const code = getCode(attempt ? 'الرمز غير صحيح. أدخل رمز الدخول الجديد :' : null);
+  if (!code) { toast('لم يتم الحفظ: رمز الدخول مطلوب', true); btn.disabled = false; return; }
+  btn.disabled = true;
+  toast('جارٍ الحفظ...');
+  fail = 0; bad = false;
   if (ed.orderPending){
     const res = await sendOrder(code);
     if (res === 'code') bad = true; else if (res !== 'ok') fail++;
@@ -248,6 +251,8 @@ async function saveAll(){
     const res = await sendOne(code, key);
     if (res === 'code') { bad = true; break; }
     if (res !== 'ok') fail++;
+  }
+  if (!bad) break;
   }
   btn.disabled = false;
   if (bad) toast('رمز الدخول غير صحيح. اضغط حفظ مرة أخرى وأدخل الرمز الصحيح.', true);
