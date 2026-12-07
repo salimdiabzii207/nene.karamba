@@ -168,7 +168,7 @@ const PER = 12;               // vers par page au maximum (pages équilibrées)
 const ZMIN = 1, ZMAX = 5;
 const TAT = 'ـ';
 const $ = id => document.getElementById(id);
-const ar = n => n.toLocaleString('ar-u-nu-arab');
+const ar = n => String(n);
 
 /* ---------- serveur de corrections ---------- */
 function getCode(){
