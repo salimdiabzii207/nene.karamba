@@ -22,10 +22,12 @@ button{font:inherit;cursor:pointer}
 .ib{flex:none;width:48px;height:52px;border:1px solid #D3D7E2;background:#fff;color:var(--blue);border-radius:14px;display:flex;align-items:center;justify-content:center}
 .ib:active{background:#F1F2F7}
 .save{display:none;width:100%;height:50px;align-items:center;justify-content:center;gap:10px;background:var(--blue);color:#fff;border:2px solid var(--gold);border-radius:14px;font-size:19px}
-body.edit .save{display:flex}
+body.edit .save,body.pend .save{display:flex}
 .save:disabled{opacity:.6;cursor:wait}
 .save .nb{display:inline-flex;align-items:center;justify-content:center;min-width:26px;height:26px;padding:0 6px;border-radius:13px;background:var(--gold);color:var(--blue);font-size:15px}
 .save .nb:empty{display:none}
+.seg button span{overflow:hidden;text-overflow:ellipsis}
+@media (max-width:380px){.seg button{font-size:16px;gap:4px}.seg button .ic{width:18px;height:18px}.ib{width:44px}}
 .hint{display:none;font-size:14px;color:var(--muted);text-align:center;margin-top:-2px}
 body.edit .hint{display:block}
 
@@ -46,10 +48,10 @@ body.edit .hint{display:block}
 .orn::before,.orn::after{content:"";flex:1;height:1px;background:var(--gold)}
 .orn i{width:7px;height:7px;transform:rotate(45deg);border:1.2px solid var(--gold);display:block}
 .cont{text-align:center;font-size:calc(var(--fs) * .8);color:var(--muted);margin:2px 0 8px;font-weight:400}
-table{width:100%;border-collapse:collapse;table-layout:fixed}
+table{width:92%;margin:0 auto;border-collapse:collapse;table-layout:fixed}
 td{padding:0;vertical-align:middle}
-td.s,td.a{width:48%}
-td.d{width:4%;text-align:center;color:var(--gold);font-size:calc(var(--fs) * .5)}
+td.s,td.a{width:46%}
+td.d{width:8%;text-align:center;color:var(--gold);font-size:calc(var(--fs) * .5)}
 .cell{display:block;padding:calc(var(--fs) * .5) 2px;font-size:var(--fs);line-height:1.75;text-align:justify;text-align-last:justify;outline:none;border-radius:4px;min-height:calc(var(--fs) * 1.75)}
 .pfoot{margin-top:auto;padding-top:12px;text-align:center}
 .sign{font-size:calc(var(--fs) * .85);color:var(--blue);border-top:1px solid var(--gold);padding-top:8px;margin:6px 14% 0;line-height:1.7}
@@ -176,7 +178,7 @@ function getCode(){
 }
 function markPending(pid, i, k){ ed.pending = ed.pending || {}; ed.pending[pid+':'+i+':'+k] = 1; updCount(); }
 function pendingKeys(){ return Object.keys(ed.pending || {}); }
-function updCount(){ const n = pendingKeys().length; $('svn').textContent = n ? ar(n) : ''; }
+function updCount(){ const n = pendingKeys().length; $('svn').textContent = n ? ar(n) : ''; document.body.classList.toggle('pend', n > 0); if (typeof measure === 'function' && VW) requestAnimationFrame(()=>{ measure(); clampTo(true); }); }
 async function sendOne(code, key){
   const [pid, i, k] = key.split(':');
   const text = ed.poems[pid].rows[+i][k];
@@ -305,7 +307,7 @@ function paint(c){
   curFS = parseFloat(cs.fontSize);
   const w = c.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
   if (w <= 0) return;
-  let out = stretch(t, 0.975 * w);
+  let out = stretch(t, 0.94 * w);
   if (clean(out) !== t) out = t;
   c.textContent = out;
 }
@@ -318,7 +320,7 @@ function fitFont(){
   let maxEm = 0; curFS = 100;
   ed.poems[pid].rows.forEach(r=>['s','a'].forEach(k=>{ if (r[k]) maxEm = Math.max(maxEm, mw(r[k]) / 100); }));
   if (maxEm <= 0 || colW <= 0) return;
-  pg.style.setProperty('--fs', Math.min(26, 0.96 * colW / maxEm).toFixed(2) + 'px');
+  pg.style.setProperty('--fs', Math.min(22, 0.9 * colW / maxEm).toFixed(2) + 'px');
 }
 function paintAll(){ document.querySelectorAll('.cell').forEach(paint); }
 
