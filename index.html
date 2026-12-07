@@ -93,6 +93,34 @@ body.edit tr.reprise td.s .cell{box-shadow:inset -4px 0 0 var(--blue)}
 .it.cur .n{background:var(--blue);color:#fff}
 .it .tx{flex:1;min-width:0}
 .it .tx small{display:block;color:var(--muted);font-size:14px;font-weight:400}
+.hb{display:flex;gap:8px;align-items:center}
+.sheet h2 .ordb{width:auto;padding:0 14px;gap:6px;font:inherit;font-size:16px}
+.sheet h2 .ordb.on{background:var(--blue);color:#fff}
+.ordhint{display:none;font-size:14px;color:var(--muted);font-weight:400;margin:-4px 4px 8px;line-height:1.6}
+body.ord .ordhint{display:block}
+#toc .bd{user-select:none;-webkit-user-select:none;height:82dvh;max-height:82dvh;overscroll-behavior:contain}
+.sl{position:relative}
+.sx{position:relative;background:#fff}
+.sx.drag{z-index:5;box-shadow:0 10px 28px rgba(15,27,61,.28);border-radius:14px;transition:none!important}
+.pm{border-bottom:1px solid #EEF0F5}
+.prow,.pgi{display:flex;align-items:center;gap:4px}
+.pmain{flex:1;min-width:0;display:flex;align-items:center;gap:12px;border:0;background:none;text-align:right;padding:12px 4px;font:inherit;font-size:18px;color:var(--ink);line-height:1.6}
+.pmain:active{background:#F6F7FA}
+.pmain .n{flex:none;width:34px;height:34px;border-radius:10px;background:#EEF0F5;color:var(--blue);display:flex;align-items:center;justify-content:center;font-size:16px;font-family:system-ui,sans-serif;font-weight:600}
+.pm.cur>.prow .n{background:var(--blue);color:#fff}
+.pmain .tx{flex:1;min-width:0}
+.pmain small{display:block;color:var(--muted);font-size:15px;font-weight:400;line-height:1.5}
+.pmain small.cnt{font-size:13px;color:#8A7330}
+.chev{flex:none;width:48px;height:48px;border:0;border-radius:12px;background:#F3F4F8;color:var(--blue);display:flex;align-items:center;justify-content:center}
+.chev .ic{transition:transform .2s}
+.pm.open .chev .ic{transform:rotate(180deg)}
+.pgl{margin:0 0 10px;padding-right:22px;border-right:2px solid #E7DCC0;margin-right:16px}
+.pgi{border-bottom:1px dashed #EEF0F5}
+.pgi .pmain{font-size:16px;padding:9px 4px}
+.pgi .n{width:30px;height:30px;border-radius:50%;background:#fff;border:1.4px solid var(--gold);color:#8A7330;font-size:13px}
+.pgi.cur .n{background:var(--gold);color:#fff}
+.hd{display:none;flex:none;width:44px;height:52px;align-items:center;justify-content:center;color:#8A93AE;touch-action:none;cursor:grab}
+body.ord .hd{display:flex}
 #toast{position:fixed;left:50%;bottom:150px;transform:translateX(-50%);max-width:92vw;padding:12px 20px;border-radius:12px;font-size:18px;color:#fff;background:var(--blue);border:2px solid var(--gold);box-shadow:0 4px 16px rgba(0,0,0,.25);z-index:40;display:none;text-align:center}
 #toast.err{background:#8B1E1E;border-color:#E0A23B}
 #toast.on{display:block}
@@ -147,8 +175,9 @@ body.edit tr.reprise td.s .cell{box-shadow:inset -4px 0 0 var(--blue)}
 </div>
 
 <div class="sheet" id="toc"><div class="bk" onclick="closeSheets()"></div><div class="bd">
-  <h2><span>القصائد</span><button onclick="closeSheets()" aria-label="إغلاق"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></h2>
-  <div id="tocl"></div>
+  <h2><span>القصائد</span><span class="hb"><button class="ordb" id="ordb" onclick="setOrd(!document.body.classList.contains('ord'))"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 4v16M4 8l4-4 4 4M16 20V4M12 16l4 4 4-4"/></svg><span>ترتيب</span></button><button onclick="closeSheets()" aria-label="إغلاق"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></span></h2>
+  <div class="ordhint">اسحب من المقبض لتغيير ترتيب القصائد أو الصفحات، ثم اضغط «حفظ التعديلات»</div>
+  <div id="tocl" class="sl"></div>
 </div></div>
 
 <div class="sheet" id="more"><div class="bk" onclick="closeSheets()"></div><div class="bd">
@@ -178,7 +207,7 @@ function getCode(){
 }
 function markPending(pid, i, k){ ed.pending = ed.pending || {}; ed.pending[pid+':'+i+':'+k] = 1; updCount(); }
 function pendingKeys(){ return Object.keys(ed.pending || {}); }
-function updCount(){ const n = pendingKeys().length; $('svn').textContent = n ? ar(n) : ''; document.body.classList.toggle('pend', n > 0); if (typeof measure === 'function' && VW) requestAnimationFrame(()=>{ measure(); clampTo(true); }); }
+function updCount(){ const n = pendingKeys().length + (ed.orderPending ? 1 : 0); $('svn').textContent = n ? ar(n) : ''; document.body.classList.toggle('pend', n > 0); if (typeof measure === 'function' && VW) requestAnimationFrame(()=>{ measure(); clampTo(true); }); }
 async function sendOne(code, key){
   const [pid, i, k] = key.split(':');
   const text = ed.poems[pid].rows[+i][k];
@@ -205,13 +234,17 @@ function toast(msg, err){
 async function saveAll(){
   if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
   const keys = pendingKeys();
-  if (!keys.length) { toast('كل التعديلات محفوظة على الخادم'); return; }
+  if (!keys.length && !ed.orderPending) { toast('كل التعديلات محفوظة على الخادم'); return; }
   const code = getCode();
   if (!code) { toast('لم يتم الحفظ: رمز الدخول مطلوب', true); return; }
   const btn = $('sv'); btn.disabled = true;
   toast('جارٍ الحفظ...');
   let fail = 0, bad = false;
-  for (const key of keys){
+  if (ed.orderPending){
+    const res = await sendOrder(code);
+    if (res === 'code') bad = true; else if (res !== 'ok') fail++;
+  }
+  for (const key of (bad ? [] : keys)){
     const res = await sendOne(code, key);
     if (res === 'code') { bad = true; break; }
     if (res !== 'ok') fail++;
@@ -219,7 +252,26 @@ async function saveAll(){
   btn.disabled = false;
   if (bad) toast('رمز الدخول غير صحيح. اضغط حفظ مرة أخرى وأدخل الرمز الصحيح.', true);
   else if (fail) toast('تعذّر حفظ ' + ar(fail) + ' من التعديلات. تحقق من الاتصال بالإنترنت ثم اضغط حفظ مرة أخرى.', true);
-  else toast('تم الحفظ بنجاح. عدد التعديلات: ' + ar(keys.length));
+  else toast('تم الحفظ بنجاح. عدد التعديلات: ' + ar(keys.length + (keys.length ? 0 : 1)));
+}
+async function sendOrder(code){
+  const order = getOrder(), snap = JSON.stringify(order);
+  try {
+    const r = await fetch(API + '/order', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({code, order})});
+    if (r.status === 403) { localStorage.removeItem('poete-code'); return 'code'; }
+    if (!r.ok) return 'err';
+    if (JSON.stringify(getOrder()) === snap) { ed.orderPending = false; save(); updCount(); }
+    return 'ok';
+  } catch (e) { return 'err'; }
+}
+async function loadOrder(){
+  if (ed.orderPending) return;
+  try {
+    const r = await fetch(API + '/order', {cache:'no-store'});
+    if (!r.ok) return;
+    const o = await r.json();
+    if (o && Array.isArray(o.poems)) { ed.order = cleanOrder(o); save(); }
+  } catch (e) {}
 }
 async function loadServer(){
   try {
@@ -246,20 +298,39 @@ POEMS.forEach(p=>{ if(!ed.poems[p.id]) ed.poems[p.id] = defaults().poems[p.id]; 
 function save(){ localStorage.setItem(KEY, JSON.stringify(ed)); }
 function orig(pid,i){ return POEMS.find(p=>p.id===pid).verses[i]; }
 
-/* pages équilibrées : au plus PER vers, sans page presque vide */
-function pagesList(){
-  const out = [];
-  POEMS.forEach(p=>{
-    const len = ed.poems[p.id].rows.length, n = Math.max(1, Math.ceil(len / PER));
-    const base = Math.floor(len / n), extra = len % n;
-    let s = 0;
-    for (let k=0;k<n;k++){ const c = base + (k < extra ? 1 : 0); out.push({pid:p.id, k, n, start:s, end:s+c}); s += c; }
+/* ordre : liste des poèmes et, pour chaque poème, ses pages (indices d'origine des vers).
+   Les vers gardent toujours leur indice d'origine : les corrections du serveur restent valables. */
+function splitDefault(len){
+  const n = Math.max(1, Math.ceil(len / PER)), base = Math.floor(len / n), extra = len % n, out = [];
+  let s = 0;
+  for (let k=0;k<n;k++){ const c = base + (k < extra ? 1 : 0); const pg = []; for (let i=s;i<s+c;i++) pg.push(i); out.push(pg); s += c; }
+  return out;
+}
+function cleanOrder(o){
+  const ids = POEMS.map(p=>p.id);
+  let poems = (o && Array.isArray(o.poems) ? o.poems : []).filter((id,x,a)=>ids.includes(id) && a.indexOf(id)===x);
+  ids.forEach(id=>{ if (!poems.includes(id)) poems.push(id); });
+  const pages = {};
+  poems.forEach(pid=>{
+    const len = ed.poems[pid].rows.length, seen = new Set();
+    let pp = (o && o.pages && Array.isArray(o.pages[pid]) ? o.pages[pid] : null);
+    if (pp) pp = pp.map(pg => (Array.isArray(pg) ? pg : []).filter(i => Number.isInteger(i) && i >= 0 && i < len && !seen.has(i) && seen.add(i))).filter(pg => pg.length);
+    if (!pp || !pp.length) { pages[pid] = splitDefault(len); return; }
+    const miss = []; for (let i=0;i<len;i++) if (!seen.has(i)) miss.push(i);
+    while (miss.length) pp.push(miss.splice(0, PER));
+    pages[pid] = pp;
   });
+  return {poems, pages};
+}
+function getOrder(){ return cleanOrder(ed.order); }
+function pagesList(){
+  const o = getOrder(), out = [];
+  o.poems.forEach(pid=>{ const pp = o.pages[pid]; pp.forEach((idx,k)=>out.push({pid, k, n: pp.length, idx})); });
   return out;
 }
 let PAGES = pagesList();
 let cur = 0;
-function pageOf(pid, i){ const x = PAGES.findIndex(g=>g.pid===pid && i>=g.start && i<g.end); return x < 0 ? 0 : x; }
+function pageOf(pid, i){ const x = PAGES.findIndex(g=>g.pid===pid && g.idx.includes(i)); return x < 0 ? 0 : x; }
 if (ed.at) cur = pageOf(ed.at.pid, ed.at.i); else if (ed.last) cur = pageOf(ed.last.p, ed.last.i);
 
 /* ---------- justification au tatwil ---------- */
@@ -336,7 +407,7 @@ function saveDate(){ ed.poems[PAGES[cur].pid].date = $('dt').value; save(); }
 function render(){
   if (cur >= PAGES.length) cur = PAGES.length - 1;
   const g = PAGES[cur], P = ed.poems[g.pid];
-  ed.at = {pid: g.pid, i: g.start}; save();
+  ed.at = {pid: g.pid, i: g.idx[0]}; save();
   $('ph').style.display = g.k === 0 ? '' : 'none';
   $('cont').style.display = g.k === 0 ? 'none' : '';
   $('cont').textContent = (P.title || '') + ' (' + ar(g.k + 1) + ' / ' + ar(g.n) + ')';
@@ -347,7 +418,7 @@ function render(){
   $('sg').style.display = P.sign ? '' : 'none';
   $('dt').value = P.date || '';
   const tb = $('tb'); tb.innerHTML = '';
-  for (let i = g.start; i < g.end; i++){
+  for (const i of g.idx){
     const r = P.rows[i], o = orig(g.pid, i);
     const tr = document.createElement('tr');
     if (r.s !== o.s || r.a !== o.a) tr.className = 'mod';
@@ -632,16 +703,116 @@ function go(d, target){
   return true;
 }
 function openSheet(id){
-  if (id === 'toc'){
-    const g0 = PAGES[cur];
-    $('tocl').innerHTML = POEMS.map((p, n)=>{
-      const P = ed.poems[p.id];
-      return `<button class="it${p.id === g0.pid ? ' cur' : ''}" onclick="closeSheets();go(0, PAGES.findIndex(x=>x.pid==='${p.id}'))"><span class="n">${ar(n + 1)}</span><span class="tx">${esc(P.title)}<small>${ar(P.rows.length)} بيتا</small></span></button>`;
-    }).join('');
-  }
+  if (id === 'toc') { renderToc(); const c = $('tocl').querySelector('.pm.cur'); if (c) setTimeout(()=>c.scrollIntoView({block:'center'}), 0); }
   $(id).classList.add('on');
 }
-function closeSheets(){ document.querySelectorAll('.sheet').forEach(s=>s.classList.remove('on')); }
+/* ---------- sommaire : poèmes, pages, réorganisation ---------- */
+const expanded = new Set();
+const GRIP = '<svg class="ic" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="9" cy="6" r="1.6"/><circle cx="15" cy="6" r="1.6"/><circle cx="9" cy="12" r="1.6"/><circle cx="15" cy="12" r="1.6"/><circle cx="9" cy="18" r="1.6"/><circle cx="15" cy="18" r="1.6"/></svg>';
+const CHEV = '<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>';
+function verseOf(pid, i){ const r = ed.poems[pid].rows[i] || {}; return {s: r.s || '', a: r.a || ''}; }
+function renderToc(){
+  const o = getOrder(), cg = PAGES[cur];
+  let gpage = 0;
+  $('tocl').innerHTML = o.poems.map((pid, n)=>{
+    const pp = o.pages[pid], v = verseOf(pid, pp[0][0]), open = expanded.has(pid);
+    const first = gpage;
+    const pages = pp.map((idx, k)=>{
+      const w = verseOf(pid, idx[0]), num = first + k + 1;
+      const on = cg.pid === pid && cg.k === k;
+      return `<div class="sx pgi${on ? ' cur' : ''}"><span class="hd" aria-label="اسحب لتغيير الترتيب">${GRIP}</span><button class="pmain" onclick="closeSheets();go(0, ${num - 1})"><span class="n">${num}</span><span class="tx">${esc(w.s)}<small>${esc(w.a)} · ${idx.length} أبيات</small></span></button></div>`;
+    }).join('');
+    gpage += pp.length;
+    return `<div class="sx pm${cg.pid === pid ? ' cur' : ''}${open ? ' open' : ''}" data-pid="${pid}">
+      <div class="prow"><span class="hd" aria-label="اسحب لتغيير الترتيب">${GRIP}</span>
+      <button class="pmain" onclick="closeSheets();go(0, ${first})"><span class="n">${n + 1}</span><span class="tx">${esc(v.s)}<small>${esc(v.a)}</small><small class="cnt">${pp.length} صفحات · ${ed.poems[pid].rows.length} بيتا</small></span></button>
+      <button class="chev" onclick="toggleExp('${pid}')" aria-expanded="${open}" aria-label="الصفحات">${CHEV}</button></div>
+      ${open ? `<div class="sl pgl" data-pid="${pid}">${pages}</div>` : ''}
+    </div>`;
+  }).join('');
+}
+function toggleExp(pid){ if (expanded.has(pid)) expanded.delete(pid); else expanded.add(pid); renderToc(); }
+function setOrd(on){ document.body.classList.toggle('ord', on); $('ordb').classList.toggle('on', on); $('ordb').querySelector('span').textContent = on ? 'تم' : 'ترتيب'; }
+function setOrder(o){
+  const g0 = PAGES[cur], keep = {pid: g0.pid, i: g0.idx[0]};
+  ed.order = cleanOrder(o); ed.orderPending = true; save();
+  PAGES = pagesList(); cur = pageOf(keep.pid, keep.i);
+  updCount(); render(); measure(); clampTo(false);
+}
+function movePoem(from, to){ const o = getOrder(); const [x] = o.poems.splice(from, 1); o.poems.splice(to, 0, x); setOrder(o); }
+function movePage(pid, from, to){ const o = getOrder(); const pp = o.pages[pid]; const [x] = pp.splice(from, 1); pp.splice(to, 0, x); setOrder(o); }
+
+/* glisser-déposer au doigt : l'élément suit le doigt, les autres s'écartent en douceur */
+(function(){
+  const sc = document.querySelector('#toc .bd');
+  let d = null;
+  sc.addEventListener('pointerdown', e=>{
+    const hd = e.target.closest('.hd');
+    if (!hd || !document.body.classList.contains('ord')) return;
+    const item = hd.closest('.sx'), list = item.parentElement;
+    const items = [...list.children].filter(x=>x.classList.contains('sx'));
+    if (items.length < 2) return;
+    e.preventDefault();
+    try { hd.setPointerCapture(e.pointerId); } catch (_) {}
+    const tops = items.map(x=>x.offsetTop), hs = items.map(x=>x.offsetHeight);
+    const from = items.indexOf(item);
+    const gap = items.length > 1 ? Math.max(0, tops[1] - tops[0] - hs[0]) : 0;
+    d = {hd, item, list, items, tops, hs, from, to: from, gap, y0: e.clientY, y: e.clientY, s0: sc.scrollTop, id: e.pointerId, raf: 0};
+    items.forEach(x=>{ if (x !== item) x.style.transition = 'transform .2s cubic-bezier(.2,.8,.2,1)'; });
+    item.classList.add('drag');
+    if (navigator.vibrate) try { navigator.vibrate(8); } catch (_) {}
+    loop();
+  });
+  function update(){
+    const {item, items, tops, hs, from, gap} = d;
+    const last = items.length - 1;
+    let dy = d.y - d.y0 + (sc.scrollTop - d.s0);
+    dy = Math.max(tops[0] - tops[from], Math.min(tops[last] + hs[last] - tops[from] - hs[from], dy));
+    item.style.transform = `translate3d(0,${dy}px,0) scale(1.02)`;
+    const c = tops[from] + dy + hs[from] / 2;
+    let to = from;
+    for (let j = 0; j < from; j++) if (c < tops[j] + hs[j] / 2) { to = j; break; }
+    for (let j = last; j > from; j--) if (c > tops[j] + hs[j] / 2) { to = j; break; }
+    d.to = to;
+    const sh = hs[from] + gap;
+    items.forEach((x, j)=>{
+      if (j === from) return;
+      const off = (j > from && j <= to) ? -sh : (j < from && j >= to) ? sh : 0;
+      x.style.transform = off ? `translate3d(0,${off}px,0)` : '';
+    });
+  }
+  function loop(){
+    if (!d) return;
+    const r = sc.getBoundingClientRect(), zone = 80;
+    let v = 0;
+    if (d.y < r.top + zone) v = -Math.min(18, (r.top + zone - d.y) / 4);
+    else if (d.y > r.bottom - zone) v = Math.min(18, (d.y - (r.bottom - zone)) / 4);
+    if (v) sc.scrollTop += v;
+    update();
+    d.raf = requestAnimationFrame(loop);
+  }
+  sc.addEventListener('pointermove', e=>{ if (d && e.pointerId === d.id) d.y = e.clientY; });
+  function end(e){
+    if (!d || e.pointerId !== d.id) return;
+    cancelAnimationFrame(d.raf);
+    const {item, items, tops, hs, from, to, gap, list} = d;
+    let fin = 0;
+    if (to > from) for (let j = from + 1; j <= to; j++) fin += hs[j] + gap;
+    if (to < from) for (let j = to; j < from; j++) fin -= hs[j] + gap;
+    item.style.transition = 'transform .18s cubic-bezier(.2,.8,.2,1)';
+    item.style.transform = `translate3d(0,${fin}px,0)`;
+    const st = sc.scrollTop, isPages = list.classList.contains('pgl'), pid = list.dataset.pid;
+    d = null;
+    setTimeout(()=>{
+      item.classList.remove('drag');
+      items.forEach(x=>{ x.style.transition = ''; x.style.transform = ''; });
+      if (to !== from) { if (isPages) movePage(pid, from, to); else movePoem(from, to); renderToc(); sc.scrollTop = st; }
+    }, 190);
+  }
+  sc.addEventListener('pointerup', end);
+  sc.addEventListener('pointercancel', end);
+})();
+function closeSheets(){ document.querySelectorAll('.sheet').forEach(s=>s.classList.remove('on')); setOrd(false); }
 
 /* ---------- partage, export, import ---------- */
 function buildExport(){
@@ -649,7 +820,7 @@ function buildExport(){
     const P = ed.poems[p.id];
     return {id: p.id, titre: P.title, sous_titres: P.subs, signature: P.sign, date: P.date,
       vers: P.rows.map((r,i)=>({i: i+1, s: r.s, a: r.a, modifie: r.s !== p.verses[i].s || r.a !== p.verses[i].a}))};
-  }), dernier: ed.last};
+  }), dernier: ed.last, ordre: getOrder()};
 }
 async function partager(){
   const json = JSON.stringify(buildExport(), null, 2);
@@ -678,6 +849,7 @@ function importer(inp){
       P.date = q.date || '';
     });
     if (d.dernier) ed.last = d.dernier;
+    if (d.ordre && Array.isArray(d.ordre.poems)) { ed.order = cleanOrder(d.ordre); ed.orderPending = true; updCount(); }
     PAGES = pagesList(); save(); render(); layout(true);
   }catch(e){ toast('الملف غير صالح', true); } };
   rd.readAsText(f);
@@ -696,6 +868,6 @@ render();
 layout(true);
 Y = 8; clampTo(false);
 document.fonts.load('700 20px SN').then(()=>layout(true));
-loadServer().then(()=>{ PAGES = pagesList(); render(); layout(true); });
+Promise.all([loadServer(), loadOrder()]).then(()=>{ const g0 = PAGES[cur]; PAGES = pagesList(); cur = pageOf(g0.pid, g0.idx[0]); render(); layout(true); });
 </script>
 </body></html>
