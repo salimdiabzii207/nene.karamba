@@ -53,12 +53,24 @@ td{padding:0;vertical-align:middle}
 td.s,td.a{width:46%}
 td.d{width:8%;text-align:center;color:var(--gold);font-size:calc(var(--fs) * .5)}
 .cell{display:block;padding:calc(var(--fs) * .5) 2px;font-size:var(--fs);line-height:1.75;text-align:justify;text-align-last:justify;outline:none;border-radius:4px;min-height:calc(var(--fs) * 1.75)}
-.pfoot{margin-top:auto;padding-top:12px;text-align:center}
+.pfoot{padding-top:12px;text-align:center}
 .sign{font-size:calc(var(--fs) * .62);color:var(--muted);opacity:.8;padding-top:4px;margin:4px 18% 0;line-height:1.6}
 .date{display:none;margin-top:6px;font-size:14px;color:#555;font-weight:400}
 body.edit .date{display:block}
 .date input{font:inherit;font-size:14px;padding:4px;border:1px solid #ccc;border-radius:4px}
-.pnum{text-align:center;font-size:calc(var(--fs) * .8);color:#8A7330;margin-top:8px}
+.pnum{text-align:center;font-size:14px;color:#8A7330;margin-top:auto;padding-top:8px}
+/* plusieurs poèmes sur une même page */
+.sg+.sg{margin-top:18px}
+.sg+.sg .phead{border-top:1px solid #E7DCC0;padding-top:10px}
+#meas{visibility:hidden;pointer-events:none;left:-20000px}
+/* titres, sous-titres et signature modifiables */
+.mt{outline:none;border-radius:4px}
+body.edit .mt{cursor:text;background:#F6F3EA;box-shadow:inset 0 -1px 0 #D8CDAE;display:inline-block;min-width:40%;padding:0 4px}
+body.edit .mt:focus{background:#FFF6DD;box-shadow:inset 0 0 0 1.5px var(--gold)}
+body.edit .mt.mod{background:#FFE3B3}
+body.edit .mt:empty::before{content:attr(data-ph);color:#A9A08A;font-weight:400}
+.opt{display:none}
+body.edit .opt{display:block}
 
 /* mode correction */
 body.edit .cell{cursor:text;background:#F6F3EA;box-shadow:inset 0 -1px 0 #D8CDAE}
@@ -151,14 +163,9 @@ body.ord .hd{display:flex}
 <div class="vp" id="vp">
   <div class="page" id="pg">
     <div class="frame"><span class="corner a"></span><span class="corner b"></span><span class="corner c"></span><span class="corner d"></span></div>
-    <div class="inner" id="inner">
-      <div class="phead" id="ph"><h1 id="t"></h1><div id="subs"></div><div class="orn"><i></i></div></div>
-      <div class="cont" id="cont"></div>
-      <table id="tb"></table>
-      <div class="pfoot" id="pf"><div class="sign" id="sg"></div><div class="date">تاريخ الاعتماد: <input type="date" id="dt" onchange="saveDate()"></div></div>
-      <div class="pnum" id="pn"></div>
-    </div>
+    <div class="inner" id="inner"></div>
   </div>
+  <div class="page" id="meas" aria-hidden="true"><div class="inner" id="minner"></div></div>
 </div>
 
 <div class="bot">
@@ -210,12 +217,12 @@ function pendingKeys(){ return Object.keys(ed.pending || {}); }
 function updCount(){ const n = pendingKeys().length + (ed.orderPending ? 1 : 0); $('svn').textContent = n ? ar(n) : ''; document.body.classList.toggle('pend', n > 0); if (typeof measure === 'function' && VW) requestAnimationFrame(()=>{ measure(); clampTo(true); }); }
 async function sendOne(code, key){
   const [pid, i, k] = key.split(':');
-  const text = ed.poems[pid].rows[+i][k];
+  const text = getText(pid, +i, k);
   try {
     const r = await fetch(API + '/correct', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({code, pid, i:+i, k, text})});
     if (r.status === 403) { localStorage.removeItem('poete-code'); return 'code'; }
     if (!r.ok) return 'err';
-    if (ed.poems[pid].rows[+i][k] === text) { delete ed.pending[key]; save(); updCount(); }
+    if (getText(pid, +i, k) === text) { delete ed.pending[key]; save(); updCount(); }
     return 'ok';
   } catch (e) { return 'err'; }
 }
@@ -285,7 +292,9 @@ async function loadServer(){
     Object.keys(fixes || {}).forEach(key => {
       const [pid, i, k] = key.split(':');
       if ((ed.pending || {})[key]) return;
-      if (ed.poems[pid] && ed.poems[pid].rows[+i]) ed.poems[pid].rows[+i][k] = clean(fixes[key]);
+      if (!ed.poems[pid]) return;
+      if (k === 's' || k === 'a') { if (ed.poems[pid].rows[+i]) ed.poems[pid].rows[+i][k] = clean(fixes[key]); }
+      else if (META[k]) setText(pid, +i, k, fixes[key]);
     });
     save();
   } catch (e) {}
@@ -300,8 +309,36 @@ function defaults(){
 }
 let ed = JSON.parse(localStorage.getItem(KEY) || 'null') || defaults();
 POEMS.forEach(p=>{ if(!ed.poems[p.id]) ed.poems[p.id] = defaults().poems[p.id]; });
-/* la signature (date, lieu) vient toujours du recueil, pas du cache du poète */
-POEMS.forEach(p=>{ ed.poems[p.id].sign = p.sign; });
+/* titres, sous-titres et signature : k = 't' (titre), 'u' (sous-titre n° i), 'g' (signature).
+   Ils viennent toujours du recueil ; seules les corrections du poète (en attente ici, ou sur le serveur) s'y ajoutent. */
+const META = {t:1, u:1, g:1};
+function cleanMeta(t){ return (t||'').replace(/[\r\n]+/g,' ').replace(/\s+/g,' ').trim(); }
+function getText(pid, i, k){
+  const P = ed.poems[pid];
+  if (k === 's' || k === 'a') return P.rows[i][k];
+  if (k === 't') return P.title || '';
+  if (k === 'g') return P.sign || '';
+  return (P.subs || [])[i] || '';
+}
+function setText(pid, i, k, v){
+  const P = ed.poems[pid];
+  if (k === 't') P.title = cleanMeta(v);
+  else if (k === 'g') P.sign = cleanMeta(v);
+  else if (k === 'u') { P.subs = (P.subs || []).slice(); while (P.subs.length < i) P.subs.push(''); P.subs[i] = cleanMeta(v); }
+}
+function origMeta(pid, i, k){
+  const p = POEMS.find(q=>q.id===pid);
+  return k === 't' ? p.title : k === 'g' ? p.sign : (p.subs[i] || '');
+}
+POEMS.forEach(p=>{
+  const P = ed.poems[p.id], pend = ed.pending || {}, mine = P;
+  const keep = (i, k) => pend[p.id+':'+i+':'+k];
+  const t = mine.title, g = mine.sign, u = (mine.subs || []).slice();
+  P.title = keep(0,'t') ? t : p.title;
+  P.sign = keep(0,'g') ? g : p.sign;
+  P.subs = p.subs.slice();
+  u.forEach((x, j)=>{ if (keep(j,'u')) { while (P.subs.length < j) P.subs.push(''); P.subs[j] = x; } });
+});
 function save(){ localStorage.setItem(KEY, JSON.stringify(ed)); }
 /* migrations ponctuelles : vers ajoutés en tête d'un poème déjà en cache chez le poète.
    Décale les vers gardés en local, les corrections en attente, l'ordre des pages et la position. */
@@ -352,15 +389,110 @@ function cleanOrder(o){
   return {poems, pages};
 }
 function getOrder(){ return cleanOrder(ed.order); }
-function pagesList(){
-  const o = getOrder(), out = [];
-  o.poems.forEach(pid=>{ const pp = o.pages[pid]; pp.forEach((idx,k)=>out.push({pid, k, n: pp.length, idx})); });
-  return out;
+/* Pages du livre : on remplit chaque page jusqu'en bas, et le poème suivant commence sur la même page
+   s'il reste de la place. Une page = une liste de segments {pid, idx, head, foot}.
+   La hauteur de la page suit sa largeur (format livre), donc le découpage est presque le même sur tous les écrans.
+   Les « pages » enregistrées dans l'ordre (o.pages) ne servent plus qu'à l'ordre des vers dans le poème. */
+const ROWS = 14;          // vers par page pleine, au moins (sans titre)
+const GAP = 18 + 11;     // espace entre deux poèmes sur une même page : marge + trait + retrait du titre (voir .sg+.sg)
+let MEAS = {}, CAP = 0, PGH = 0, MW = 0, POEMPAGES = {};
+function pageH(W){ return Math.round(W * 1.414); }
+function poemFS(pid, colW){
+  let maxEm = 0; curFS = 100;
+  ed.poems[pid].rows.forEach(r=>['s','a'].forEach(k=>{ if (r[k]) maxEm = Math.max(maxEm, mw(r[k]) / 100); }));
+  if (maxEm <= 0 || colW <= 0) return 20;
+  /* plafond : une page pleine tient au moins ROWS vers (hauteur d'un vers = 2,75 × taille des lettres) */
+  const cap = CAP > 0 ? CAP / (ROWS * 2.75) : 22;
+  return +Math.min(22, cap, 0.9 * colW / maxEm).toFixed(2);
 }
-let PAGES = pagesList();
+function secHTML(pid, idx, head, foot, contTxt, fs){
+  const P = ed.poems[pid];
+  let h = `<section class="sg" data-p="${pid}" style="--fs:${fs}px">`;
+  if (head){
+    const subs = (P.subs || []).map((x, j)=>`<div class="sub${x ? '' : ' opt'}"><span class="mt" data-p="${pid}" data-i="${j}" data-k="u" data-ph="عنوان فرعي">${esc(x)}</span></div>`).join('')
+      || `<div class="sub opt"><span class="mt" data-p="${pid}" data-i="0" data-k="u" data-ph="عنوان فرعي"></span></div>`;
+    h += `<div class="phead"><h1><span class="mt" data-p="${pid}" data-i="0" data-k="t" data-ph="العنوان">${esc(P.title)}</span></h1>${subs}<div class="orn"><i></i></div></div>`;
+  } else h += `<div class="cont">${esc(contTxt || '')}</div>`;
+  h += '<table>' + idx.map(i=>{
+    const r = P.rows[i], o = orig(pid, i);
+    const cls = [(r.s !== o.s || r.a !== o.a) ? 'mod' : '', (pid === ed.last.p && i === ed.last.i) ? 'reprise' : ''].filter(Boolean).join(' ');
+    return `<tr data-i="${i}"${cls ? ` class="${cls}"` : ''}><td class="s"><span class="cell" data-p="${pid}" data-i="${i}" data-k="s">${esc(r.s)}</span></td><td class="d">◆</td><td class="a"><span class="cell" data-p="${pid}" data-i="${i}" data-k="a">${esc(r.a)}</span></td></tr>`;
+  }).join('') + '</table>';
+  if (foot) h += `<div class="pfoot"><div class="sign${P.sign ? '' : ' opt'}"><span class="mt" data-p="${pid}" data-i="0" data-k="g" data-ph="التوقيع">${esc(P.sign)}</span></div><div class="date">تاريخ الاعتماد: <input type="date" data-p="${pid}" value="${esc(P.date || '')}" onchange="saveDate(this)"></div></div>`;
+  return h + '</section>';
+}
+/* mesure (en mode lecture) de la hauteur du titre, de chaque vers et de la signature d'un poème */
+function measPoem(pid){
+  const box = $('minner'), P = ed.poems[pid];
+  const all = P.rows.map((_, i)=>i);
+  const cell0 = () => box.querySelector('.cell');
+  if (!MW){
+    box.innerHTML = secHTML(pid, [0], true, true, '', 20);
+    const c = cell0(), cs = getComputedStyle(c);
+    MW = c.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+  }
+  const fs = poemFS(pid, MW);
+  box.innerHTML = secHTML(pid, all, true, true, '', fs) + secHTML(pid, all.slice(0, 1), false, false, P.title + ' (٢ / ٢)', fs);
+  const [a, b] = box.querySelectorAll('section'), ta = a.querySelector('table'), tb2 = b.querySelector('table');
+  const ra = a.getBoundingClientRect(), rt = ta.getBoundingClientRect();
+  const rows = {};
+  ta.querySelectorAll('tr').forEach(tr=>{ rows[tr.dataset.i] = tr.getBoundingClientRect().height; });
+  return {fs, rows, head: rt.top - ra.top, foot: ra.bottom - rt.bottom, cont: tb2.getBoundingClientRect().top - b.getBoundingClientRect().top};
+}
+function paginate(){
+  const W = pg.offsetWidth || Math.min(vp.clientWidth - 16, 640);
+  const ms = $('meas'); ms.style.width = W + 'px';
+  if (Math.abs(W - (paginate.W || 0)) >= 1) { MEAS = {}; MW = 0; paginate.W = W; }
+  PGH = pageH(W);
+  $('minner').innerHTML = '<div class="pnum">١٢٣</div>';
+  const pn = $('minner').firstChild.getBoundingClientRect().height;
+  const st = getComputedStyle(ms);
+  CAP = PGH - parseFloat(st.paddingTop) - parseFloat(st.paddingBottom) - pn - 6;
+  const o = getOrder(), out = [];
+  let segs = [], used = 0;
+  const flush = () => { if (segs.length) out.push(segs); segs = []; used = 0; };
+  o.poems.forEach(pid=>{
+    const m = MEAS[pid] || (MEAS[pid] = measPoem(pid));
+    const seq = [].concat(...o.pages[pid]);
+    const rh = i => m.rows[i] || 0;
+    /* le titre ne reste jamais seul en bas de page : il lui faut au moins 2 vers (ou tout le poème s'il est plus court) */
+    const firstN = Math.min(2, seq.length);
+    let need = (segs.length ? GAP : 0) + m.head;
+    for (let x = 0; x < firstN; x++) need += rh(seq[x]);
+    if (firstN === seq.length) need += m.foot;
+    if (segs.length && used + need > CAP) flush();
+    used += (segs.length ? GAP : 0) + m.head;
+    let seg = {pid, idx: [], head: true, foot: false};
+    for (let x = 0; x < seq.length; x++){
+      const last = x === seq.length - 1;
+      if (seg.idx.length && used + rh(seq[x]) + (last ? m.foot : 0) > CAP){
+        /* pas de vers seul en haut de la page suivante : on en emporte un de plus */
+        if (last && seg.idx.length >= 3) { seg.idx.pop(); x--; }
+        segs.push(seg); flush();
+        seg = {pid, idx: [], head: false, foot: false}; used = m.cont;
+      }
+      seg.idx.push(seq[x]); used += rh(seq[x]);
+    }
+    seg.foot = true; used += m.foot; segs.push(seg);
+  });
+  flush();
+  $('minner').innerHTML = '';
+  POEMPAGES = {};
+  out.forEach((segs, n)=>segs.forEach(sg=>{ (POEMPAGES[sg.pid] = POEMPAGES[sg.pid] || []).push(n); }));
+  return out.map(segs=>({segs, pid: segs[0].pid, idx: segs[0].idx}));
+}
+function pagesList(){ return paginate(); }
+let PAGES = [{segs: [], pid: POEMS[0].id, idx: [0]}];
 let cur = 0;
-function pageOf(pid, i){ const x = PAGES.findIndex(g=>g.pid===pid && g.idx.includes(i)); return x < 0 ? 0 : x; }
-if (ed.at) cur = pageOf(ed.at.pid, ed.at.i); else if (ed.last) cur = pageOf(ed.last.p, ed.last.i);
+function pageOf(pid, i){ const x = PAGES.findIndex(g=>g.segs.some(sg=>sg.pid===pid && sg.idx.includes(i))); return x < 0 ? 0 : x; }
+function anchor(){ const g = PAGES[cur]; return g && g.segs.length ? {pid: g.segs[0].pid, i: g.segs[0].idx[0]} : (ed.at || {pid: POEMS[0].id, i: 0}); }
+/* refait le découpage en gardant la page où l'on est */
+const dirty = new Set();
+function reflow(){
+  const a = anchor();
+  dirty.forEach(pid=>{ delete MEAS[pid]; }); dirty.clear();
+  PAGES = pagesList(); cur = pageOf(a.pid, a.i);
+}
 
 /* ---------- justification au tatwil ---------- */
 let curFS = 20;
@@ -420,17 +552,7 @@ function paint(c){
   c.textContent = out;
 }
 /* même taille de police dans tout le poème : le plus long hémistiche du poème tient dans sa colonne */
-function fitFont(){
-  const c = document.querySelector('.cell'); if (!c) return;
-  const pid = PAGES[cur].pid;
-  const cs = getComputedStyle(c);
-  const colW = c.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
-  let maxEm = 0; curFS = 100;
-  ed.poems[pid].rows.forEach(r=>['s','a'].forEach(k=>{ if (r[k]) maxEm = Math.max(maxEm, mw(r[k]) / 100); }));
-  if (maxEm <= 0 || colW <= 0) return;
-  pg.style.setProperty('--fs', Math.min(22, 0.9 * colW / maxEm).toFixed(2) + 'px');
-}
-function paintAll(){ document.querySelectorAll('.cell').forEach(paint); }
+function paintAll(){ pg.querySelectorAll('.cell').forEach(paint); }
 
 /* ---------- affichage de la page ---------- */
 const vp = $('vp'), pg = $('pg');
@@ -440,38 +562,24 @@ function placeEnd(el){
   const r = document.createRange(); r.selectNodeContents(el); r.collapse(false);
   const s = window.getSelection(); s.removeAllRanges(); s.addRange(r);
 }
-function saveDate(){ ed.poems[PAGES[cur].pid].date = $('dt').value; save(); }
+function saveDate(inp){ ed.poems[inp.dataset.p].date = inp.value; save(); }
 function render(){
   if (cur >= PAGES.length) cur = PAGES.length - 1;
-  const g = PAGES[cur], P = ed.poems[g.pid];
-  ed.at = {pid: g.pid, i: g.idx[0]}; save();
-  $('ph').style.display = g.k === 0 ? '' : 'none';
-  $('cont').style.display = g.k === 0 ? 'none' : '';
-  $('cont').textContent = (P.title || '') + ' (' + ar(g.k + 1) + ' / ' + ar(g.n) + ')';
-  $('pf').style.display = g.k === g.n - 1 ? '' : 'none';
-  $('t').textContent = P.title || '';
-  $('subs').innerHTML = (P.subs || []).filter(Boolean).map(s=>`<div class="sub">${esc(s)}</div>`).join('');
-  $('sg').textContent = P.sign || '';
-  $('sg').style.display = P.sign ? '' : 'none';
-  $('dt').value = P.date || '';
-  const tb = $('tb'); tb.innerHTML = '';
-  for (const i of g.idx){
-    const r = P.rows[i], o = orig(g.pid, i);
-    const tr = document.createElement('tr');
-    if (r.s !== o.s || r.a !== o.a) tr.className = 'mod';
-    if (g.pid === ed.last.p && i === ed.last.i) tr.classList.add('reprise');
-    tr.innerHTML = `<td class="s"><span class="cell" data-p="${g.pid}" data-i="${i}" data-k="s">${esc(r.s)}</span></td>
-      <td class="d">◆</td>
-      <td class="a"><span class="cell" data-p="${g.pid}" data-i="${i}" data-k="a">${esc(r.a)}</span></td>`;
-    tb.appendChild(tr);
-  }
-  fitFont();
-  $('pn').textContent = ar(cur + 1);
-  $('wt').textContent = P.title || '';
+  if (cur < 0) cur = 0;
+  const g = PAGES[cur];
+  if (!g || !g.segs.length) return;
+  ed.at = anchor(); save();
+  $('inner').innerHTML = g.segs.map(sg=>{
+    const m = MEAS[sg.pid] || {fs: 20}, pp = POEMPAGES[sg.pid] || [cur];
+    const cont = (ed.poems[sg.pid].title || '') + ' (' + ar(pp.indexOf(cur) + 1) + ' / ' + ar(pp.length) + ')';
+    return secHTML(sg.pid, sg.idx, sg.head, sg.foot, cont, m.fs);
+  }).join('') + `<div class="pnum">${ar(cur + 1)}</div>`;
+  const P0 = ed.poems[g.pid];
+  $('wt').textContent = P0.title || '';
   $('wp').textContent = 'صفحة ' + ar(cur + 1) + ' من ' + ar(PAGES.length);
   $('bp').disabled = cur === 0;
   $('bn').disabled = cur === PAGES.length - 1;
-  tb.querySelectorAll('.cell').forEach(c=>{
+  pg.querySelectorAll('.cell').forEach(c=>{
     c.contentEditable = editMode ? 'true' : 'false';
     c.addEventListener('focus', ()=>{
       if (!editMode) return;
@@ -489,12 +597,33 @@ function render(){
       const o = orig(pid, i), r = ed.poems[pid].rows[i];
       c.closest('tr').classList.toggle('mod', r.s !== o.s || r.a !== o.a);
       markPending(pid, i, k);
+      dirty.add(pid);
       save();
     });
     c.addEventListener('keydown', e=>{ if (e.key === 'Enter') { e.preventDefault(); c.blur(); } });
     c.addEventListener('blur', ()=>{
       save(); paint(c);
       pushFix(c.dataset.p, +c.dataset.i, c.dataset.k);
+    });
+  });
+  /* titre, sous-titres, signature */
+  pg.querySelectorAll('.mt').forEach(c=>{
+    const pid = c.dataset.p, i = +c.dataset.i, k = c.dataset.k;
+    c.contentEditable = editMode ? 'true' : 'false';
+    c.classList.toggle('mod', getText(pid, i, k) !== origMeta(pid, i, k));
+    c.addEventListener('focus', ()=>{ if (!editMode) return; setTimeout(()=>showEl(c), 350); });
+    c.addEventListener('input', ()=>{
+      setText(pid, i, k, c.textContent);
+      c.classList.toggle('mod', getText(pid, i, k) !== origMeta(pid, i, k));
+      markPending(pid, i, k);
+      dirty.add(pid);
+      save();
+    });
+    c.addEventListener('keydown', e=>{ if (e.key === 'Enter') { e.preventDefault(); c.blur(); } });
+    c.addEventListener('blur', ()=>{
+      if (c.textContent !== getText(pid, i, k)) c.textContent = getText(pid, i, k);
+      if (k === 't') $('wt').textContent = ed.poems[g.pid].title || '';
+      save(); pushFix(pid, i, k);
     });
   });
   paintAll();
@@ -507,8 +636,8 @@ function layout(force){
   lastW = w;
   const W = Math.min(w - 16, 640);
   pg.style.width = W + 'px';
-  pg.style.minHeight = Math.max(Math.round(W * 1.2), vp.clientHeight - 16) + 'px';
-  fitFont(); paintAll();
+  pg.style.minHeight = pageH(W) + 'px';
+  reflow(); render();
   measure(); clampTo(true);
 }
 
@@ -520,7 +649,8 @@ function setMode(on){
   document.body.classList.toggle('edit', on);
   $('mRead').classList.toggle('on', !on); $('mEdit').classList.toggle('on', on);
   $('mRead').setAttribute('aria-pressed', !on); $('mEdit').setAttribute('aria-pressed', on);
-  document.querySelectorAll('.cell').forEach(c=>{ c.contentEditable = on ? 'true' : 'false'; });
+  document.querySelectorAll('.cell,.mt').forEach(c=>{ c.contentEditable = on ? 'true' : 'false'; });
+  if (!on && dirty.size && PAGES[cur] && PAGES[cur].segs.length) { reflow(); render(); }
   requestAnimationFrame(()=>{ measure(); clampTo(true); });
 }
 
@@ -720,7 +850,7 @@ document.addEventListener('keydown', e=>{
 /* ---------- navigation ---------- */
 let busy = false;
 function go(d, target){
-  const np = target !== undefined ? target : Math.min(PAGES.length - 1, Math.max(0, cur + d));
+  let np = target !== undefined ? target : Math.min(PAGES.length - 1, Math.max(0, cur + d));
   if (np === cur || busy) return false;
   busy = true; stopFling();
   if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
@@ -728,6 +858,7 @@ function go(d, target){
   anim(true); SW = dir * VW; OP = 0; apply();
   setTimeout(()=>{
     anim(false);
+    if (dirty.size) { const g = PAGES[np]; const a = {pid: g.segs[0].pid, i: g.segs[0].idx[0]}; reflow(); np = pageOf(a.pid, a.i); }
     cur = np; render(); measure();
     Y = 8; clampXY();
     SW = -dir * VW * 0.6; OP = 0;
@@ -750,19 +881,18 @@ const CHEV = '<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentCol
 function verseOf(pid, i){ const r = ed.poems[pid].rows[i] || {}; return {s: r.s || '', a: r.a || ''}; }
 function renderToc(){
   const o = getOrder(), cg = PAGES[cur];
-  let gpage = 0;
   $('tocl').innerHTML = o.poems.map((pid, n)=>{
     const pp = o.pages[pid], v = verseOf(pid, pp[0][0]), open = expanded.has(pid);
-    const first = gpage;
+    const first = pageOf(pid, pp[0][0]);
     const pages = pp.map((idx, k)=>{
-      const w = verseOf(pid, idx[0]), num = first + k + 1;
-      const on = cg.pid === pid && cg.k === k;
+      const w = verseOf(pid, idx[0]), num = pageOf(pid, idx[0]) + 1;
+      const on = cg.segs.some(sg=>sg.pid === pid && sg.idx.includes(idx[0]));
       return `<div class="sx pgi${on ? ' cur' : ''}"><span class="hd" aria-label="اسحب لتغيير الترتيب">${GRIP}</span><button class="pmain" onclick="closeSheets();go(0, ${num - 1})"><span class="n">${num}</span><span class="tx">${esc(w.s)}<small>${esc(w.a)} · ${idx.length} أبيات</small></span></button></div>`;
     }).join('');
-    gpage += pp.length;
-    return `<div class="sx pm${cg.pid === pid ? ' cur' : ''}${open ? ' open' : ''}" data-pid="${pid}">
+    const here = cg.segs.some(sg=>sg.pid === pid);
+    return `<div class="sx pm${here ? ' cur' : ''}${open ? ' open' : ''}" data-pid="${pid}">
       <div class="prow"><span class="hd" aria-label="اسحب لتغيير الترتيب">${GRIP}</span>
-      <button class="pmain" onclick="closeSheets();go(0, ${first})"><span class="n">${n + 1}</span><span class="tx">${esc(v.s)}<small>${esc(v.a)}</small><small class="cnt">${pp.length} صفحات · ${ed.poems[pid].rows.length} بيتا</small></span></button>
+      <button class="pmain" onclick="closeSheets();go(0, ${first})"><span class="n">${n + 1}</span><span class="tx">${esc(v.s)}<small>${esc(v.a)}</small><small class="cnt">${(POEMPAGES[pid] || []).length} صفحات · ${ed.poems[pid].rows.length} بيتا</small></span></button>
       <button class="chev" onclick="toggleExp('${pid}')" aria-expanded="${open}" aria-label="الصفحات">${CHEV}</button></div>
       ${open ? `<div class="sl pgl" data-pid="${pid}">${pages}</div>` : ''}
     </div>`;
@@ -771,7 +901,7 @@ function renderToc(){
 function toggleExp(pid){ if (expanded.has(pid)) expanded.delete(pid); else expanded.add(pid); renderToc(); }
 function setOrd(on){ document.body.classList.toggle('ord', on); $('ordb').classList.toggle('on', on); $('ordb').querySelector('span').textContent = on ? 'تم' : 'ترتيب'; }
 function setOrder(o){
-  const g0 = PAGES[cur], keep = {pid: g0.pid, i: g0.idx[0]};
+  const keep = anchor();
   ed.order = cleanOrder(o); ed.orderPending = true; save();
   PAGES = pagesList(); cur = pageOf(keep.pid, keep.i);
   updCount(); render(); measure(); clampTo(false);
@@ -884,16 +1014,19 @@ function importer(inp){
       const P = ed.poems[q.id]; if (!P) return;
       P.rows = q.vers.map(v=>({s: clean(v.s), a: clean(v.a)}));
       P.date = q.date || '';
+      if (typeof q.titre === 'string') P.title = cleanMeta(q.titre);
+      if (Array.isArray(q.sous_titres)) P.subs = q.sous_titres.map(cleanMeta);
+      if (typeof q.signature === 'string') P.sign = cleanMeta(q.signature);
     });
     if (d.dernier) ed.last = d.dernier;
     if (d.ordre && Array.isArray(d.ordre.poems)) { ed.order = cleanOrder(d.ordre); ed.orderPending = true; updCount(); }
-    PAGES = pagesList(); save(); render(); layout(true);
+    MEAS = {}; save(); layout(true);
   }catch(e){ toast('الملف غير صالح', true); } };
   rd.readAsText(f);
 }
 function reinit(){
   if (!confirm('العودة إلى النص الأصلي؟ ستُمحى التعديلات غير المحفوظة على هذا الجهاز.')) return;
-  const z = ed.zoom; ed = defaults(); ed.zoom = z; PAGES = pagesList(); cur = 0; save(); updCount(); render(); layout(true);
+  const z = ed.zoom; ed = defaults(); ed.zoom = z; MEAS = {}; ed.at = null; PAGES = [{segs: [], pid: POEMS[0].id, idx: [0]}]; save(); updCount(); layout(true); cur = 0; render();
 }
 
 /* ---------- démarrage ---------- */
@@ -901,10 +1034,10 @@ window.addEventListener('resize', ()=>{ layout(false); const a = document.active
 window.addEventListener('beforeunload', e=>{ if (pendingKeys().length) { e.preventDefault(); e.returnValue = ''; } });
 updCount();
 setMode(editMode);
-render();
 layout(true);
+{ const a = ed.at || (ed.last ? {pid: ed.last.p, i: ed.last.i} : null); if (a) { cur = pageOf(a.pid, a.i); render(); } }
 Y = 8; clampTo(false);
-document.fonts.load('700 20px SN').then(()=>layout(true));
-Promise.all([loadServer(), loadOrder()]).then(()=>{ const g0 = PAGES[cur]; PAGES = pagesList(); cur = pageOf(g0.pid, g0.idx[0]); render(); layout(true); });
+document.fonts.load('700 20px SN').then(()=>{ MEAS = {}; layout(true); });
+Promise.all([loadServer(), loadOrder()]).then(()=>{ MEAS = {}; layout(true); });
 </script>
 </body></html>
