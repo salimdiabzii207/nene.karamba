@@ -28,6 +28,14 @@ body.edit .save,body.pend .save{display:flex}
 .save .nb:empty{display:none}
 .seg button span{overflow:hidden;text-overflow:ellipsis}
 @media (max-width:380px){.seg button{font-size:16px;gap:4px}.seg button .ic{width:18px;height:18px}.ib{width:44px}}
+.adm{display:none;gap:6px}
+body.admin.edit .adm{display:flex}
+.adm button{flex:1;min-width:0;display:flex;align-items:center;justify-content:center;gap:6px;height:42px;border:1px dashed var(--gold);background:#FFF9EC;color:var(--blue);border-radius:12px;font-size:16px;white-space:nowrap}
+.adm button .ic{width:18px;height:18px}
+.adm button:disabled{opacity:.4}
+.adm button.del{flex:.8;color:#9B2C2C;border-color:#D9A3A3;background:#FFF5F5}
+body.edit .cell:empty::before{content:attr(data-ph);color:#A9A08A;font-weight:400}
+body.edit tr.neu .cell{background:#E4F1E6;box-shadow:inset 0 -1px 0 #9CC5A3}
 .hint{display:none;font-size:14px;color:var(--muted);text-align:center;margin-top:-2px}
 body.edit .hint{display:block}
 
@@ -142,7 +150,7 @@ body.ord .hd{display:flex}
   .top,.bot,.sheet,#toast{display:none!important}
   .vp{overflow:visible}
   .page{position:relative;transform:none!important;box-shadow:none;margin:0 auto}
-  body.edit .cell,body.edit tr.mod .cell{background:none;box-shadow:none}
+  body.edit .cell,body.edit tr.mod .cell,body.edit tr.neu .cell{background:none;box-shadow:none}
 }
 </style>
 </head>
@@ -157,6 +165,11 @@ body.ord .hd{display:flex}
     <button class="ib" onclick="openSheet('more')" title="المزيد" aria-label="المزيد"><svg class="ic" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="12" cy="5" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="12" cy="19" r="1.8"/></svg></button>
   </div>
   <button class="save" id="sv" onclick="saveAll()" aria-label="حفظ التعديلات"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 3h11l3 3v15H5z"/><path d="M8 3v5h8V3"/><rect x="8" y="13" width="8" height="6"/></svg><span>حفظ التعديلات</span><span class="nb" id="svn"></span></button>
+  <div class="adm" id="adm" aria-label="إضافة الأبيات">
+    <button id="adB" onclick="insertVerse(false)"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v8M8 8h8"/><path d="M4 17h16M4 21h16"/></svg><span>بيت قبله</span></button>
+    <button id="adA" onclick="insertVerse(true)"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 3h16M4 7h16"/><path d="M12 12v8M8 16h8"/></svg><span>بيت بعده</span></button>
+    <button id="adD" class="del" onclick="removeVerse()"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg><span>حذف</span></button>
+  </div>
   <div class="hint">اضغط على الشطر لتصحيحه</div>
 </div>
 
@@ -282,7 +295,7 @@ async function loadOrder(){
     const r = await fetch(API + '/order', {cache:'no-store'});
     if (!r.ok) return;
     const o = await r.json();
-    if (o && Array.isArray(o.poems)) { ed.order = cleanOrder(o); save(); }
+    if (o && Array.isArray(o.poems)) { ed.order = {poems: o.poems, pages: o.pages || {}}; save(); }
   } catch (e) {}
 }
 async function loadServer(){
@@ -293,7 +306,7 @@ async function loadServer(){
       const [pid, i, k] = key.split(':');
       if ((ed.pending || {})[key]) return;
       if (!ed.poems[pid]) return;
-      if (k === 's' || k === 'a') { if (ed.poems[pid].rows[+i]) ed.poems[pid].rows[+i][k] = clean(fixes[key]); }
+      if (k === 's' || k === 'a') { const rows = ed.poems[pid].rows; while (rows.length <= +i && +i < 1000) rows.push({s:'', a:''}); if (rows[+i]) rows[+i][k] = clean(fixes[key]); }
       else if (META[k]) setText(pid, +i, k, fixes[key]);
     });
     save();
@@ -362,14 +375,21 @@ const MIGR = [{id:'p7-page16', pid:'p7', add:17, oldLen:27}];
   });
   save();
 })();
-function orig(pid,i){ return POEMS.find(p=>p.id===pid).verses[i]; }
+function orig(pid,i){ return POEMS.find(p=>p.id===pid).verses[i] || {s:'', a:''}; }
+/* vers ajoutés dans l'éditeur (par Salim seulement) : ils prennent l'indice libre suivant, à la fin du poème,
+   et c'est l'ordre (o.pages) qui les place entre deux vers. Aucun vers n'est renuméroté,
+   donc les corrections déjà enregistrées (pid:indice:s|a) restent à leur place. */
+function origLen(pid){ return POEMS.find(p=>p.id===pid).verses.length; }
+function isAdded(pid, i){ return i >= origLen(pid); }
+/* un vers ajouté puis supprimé (vide et hors de l'ordre) ne revient pas */
+function isGone(pid, i){ const r = ed.poems[pid].rows[i] || {}; return isAdded(pid, i) && !r.s && !r.a; }
 
 /* ordre : liste des poèmes et, pour chaque poème, ses pages (indices d'origine des vers).
    Les vers gardent toujours leur indice d'origine : les corrections du serveur restent valables. */
-function splitDefault(len){
-  const n = Math.max(1, Math.ceil(len / PER)), base = Math.floor(len / n), extra = len % n, out = [];
+function splitDefault(list){
+  const len = list.length, n = Math.max(1, Math.ceil(len / PER)), base = Math.floor(len / n), extra = len % n, out = [];
   let s = 0;
-  for (let k=0;k<n;k++){ const c = base + (k < extra ? 1 : 0); const pg = []; for (let i=s;i<s+c;i++) pg.push(i); out.push(pg); s += c; }
+  for (let k=0;k<n;k++){ const c = base + (k < extra ? 1 : 0); out.push(list.slice(s, s + c)); s += c; }
   return out;
 }
 function cleanOrder(o){
@@ -381,8 +401,9 @@ function cleanOrder(o){
     const len = ed.poems[pid].rows.length, seen = new Set();
     let pp = (o && o.pages && Array.isArray(o.pages[pid]) ? o.pages[pid] : null);
     if (pp) pp = pp.map(pg => (Array.isArray(pg) ? pg : []).filter(i => Number.isInteger(i) && i >= 0 && i < len && !seen.has(i) && seen.add(i))).filter(pg => pg.length);
-    if (!pp || !pp.length) { pages[pid] = splitDefault(len); return; }
-    const miss = []; for (let i=0;i<len;i++) if (!seen.has(i)) miss.push(i);
+    const live = []; for (let i=0;i<len;i++) if (!isGone(pid, i)) live.push(i);
+    if (!pp || !pp.length) { pages[pid] = splitDefault(live); return; }
+    const miss = live.filter(i => !seen.has(i));
     while (miss.length) pp.push(miss.splice(0, PER));
     pages[pid] = pp;
   });
@@ -415,8 +436,8 @@ function secHTML(pid, idx, head, foot, contTxt, fs){
   } else h += `<div class="cont">${esc(contTxt || '')}</div>`;
   h += '<table>' + idx.map(i=>{
     const r = P.rows[i], o = orig(pid, i);
-    const cls = [(r.s !== o.s || r.a !== o.a) ? 'mod' : '', (pid === ed.last.p && i === ed.last.i) ? 'reprise' : ''].filter(Boolean).join(' ');
-    return `<tr data-i="${i}"${cls ? ` class="${cls}"` : ''}><td class="s"><span class="cell" data-p="${pid}" data-i="${i}" data-k="s">${esc(r.s)}</span></td><td class="d">◆</td><td class="a"><span class="cell" data-p="${pid}" data-i="${i}" data-k="a">${esc(r.a)}</span></td></tr>`;
+    const cls = [isAdded(pid, i) ? 'neu' : (r.s !== o.s || r.a !== o.a) ? 'mod' : '', (pid === ed.last.p && i === ed.last.i) ? 'reprise' : ''].filter(Boolean).join(' ');
+    return `<tr data-i="${i}"${cls ? ` class="${cls}"` : ''}><td class="s"><span class="cell" data-p="${pid}" data-i="${i}" data-k="s" data-ph="الصدر">${esc(r.s)}</span></td><td class="d">◆</td><td class="a"><span class="cell" data-p="${pid}" data-i="${i}" data-k="a" data-ph="العجز">${esc(r.a)}</span></td></tr>`;
   }).join('') + '</table>';
   if (foot) h += `<div class="pfoot"><div class="sign${P.sign ? '' : ' opt'}"><span class="mt" data-p="${pid}" data-i="0" data-k="g" data-ph="التوقيع">${esc(P.sign)}</span></div><div class="date">تاريخ الاعتماد: <input type="date" data-p="${pid}" value="${esc(P.date || '')}" onchange="saveDate(this)"></div></div>`;
   return h + '</section>';
@@ -424,7 +445,7 @@ function secHTML(pid, idx, head, foot, contTxt, fs){
 /* mesure (en mode lecture) de la hauteur du titre, de chaque vers et de la signature d'un poème */
 function measPoem(pid){
   const box = $('minner'), P = ed.poems[pid];
-  const all = P.rows.map((_, i)=>i);
+  const all = [].concat(...getOrder().pages[pid]);
   const cell0 = () => box.querySelector('.cell');
   if (!MW){
     box.innerHTML = secHTML(pid, [0], true, true, '', 20);
@@ -589,13 +610,14 @@ function render(){
       ed.last = {p: pid, i};
       document.querySelectorAll('tr.reprise').forEach(x=>x.classList.remove('reprise'));
       c.closest('tr').classList.add('reprise');
+      updAdm();
       setTimeout(()=>showEl(c), 350);
     });
     c.addEventListener('input', ()=>{
       const pid = c.dataset.p, i = +c.dataset.i, k = c.dataset.k;
       ed.poems[pid].rows[i][k] = clean(c.textContent);
       const o = orig(pid, i), r = ed.poems[pid].rows[i];
-      c.closest('tr').classList.toggle('mod', r.s !== o.s || r.a !== o.a);
+      if (!isAdded(pid, i)) c.closest('tr').classList.toggle('mod', r.s !== o.s || r.a !== o.a);
       markPending(pid, i, k);
       dirty.add(pid);
       save();
@@ -892,7 +914,7 @@ function renderToc(){
     const here = cg.segs.some(sg=>sg.pid === pid);
     return `<div class="sx pm${here ? ' cur' : ''}${open ? ' open' : ''}" data-pid="${pid}">
       <div class="prow"><span class="hd" aria-label="اسحب لتغيير الترتيب">${GRIP}</span>
-      <button class="pmain" onclick="closeSheets();go(0, ${first})"><span class="n">${n + 1}</span><span class="tx">${esc(v.s)}<small>${esc(v.a)}</small><small class="cnt">${(POEMPAGES[pid] || []).length} صفحات · ${ed.poems[pid].rows.length} بيتا</small></span></button>
+      <button class="pmain" onclick="closeSheets();go(0, ${first})"><span class="n">${n + 1}</span><span class="tx">${esc(v.s)}<small>${esc(v.a)}</small><small class="cnt">${(POEMPAGES[pid] || []).length} صفحات · ${[].concat(...pp).length} بيتا</small></span></button>
       <button class="chev" onclick="toggleExp('${pid}')" aria-expanded="${open}" aria-label="الصفحات">${CHEV}</button></div>
       ${open ? `<div class="sl pgl" data-pid="${pid}">${pages}</div>` : ''}
     </div>`;
@@ -981,12 +1003,71 @@ function movePage(pid, from, to){ const o = getOrder(); const pp = o.pages[pid];
 })();
 function closeSheets(){ document.querySelectorAll('.sheet').forEach(s=>s.classList.remove('on')); setOrd(false); }
 
+/* ---------- ajout de vers (Salim seulement) ----------
+   Mode admin : ouvrir le site avec #salim à la fin de l'adresse (une fois suffit), #poete pour l'enlever. */
+(function(){
+  const h = location.hash;
+  if (h === '#salim') localStorage.setItem('salim-admin', '1');
+  if (h === '#poete') localStorage.removeItem('salim-admin');
+  if (h === '#salim' || h === '#poete') history.replaceState(null, '', location.pathname + location.search);
+  document.body.classList.toggle('admin', localStorage.getItem('salim-admin') === '1');
+})();
+function selVerse(){
+  const l = ed.last;
+  if (!l || !ed.poems[l.p] || !ed.poems[l.p].rows[l.i] || isGone(l.p, l.i)) return null;
+  return {pid: l.p, i: l.i};
+}
+function updAdm(){
+  const v = selVerse();
+  $('adB').disabled = $('adA').disabled = !v;
+  $('adD').disabled = !v || !isAdded(v.pid, v.i);
+}
+function focusVerse(pid, i, k){
+  dirty.add(pid); reflow(); cur = pageOf(pid, i); render(); measure();
+  const c = pg.querySelector(`.cell[data-p="${pid}"][data-i="${i}"][data-k="${k || 's'}"]`);
+  if (c) { c.focus(); showEl(c); } else clampTo(true);
+  updAdm();
+}
+function insertVerse(after){
+  const v = selVerse(); if (!v) { toast('اختر بيتا أولا', true); return; }
+  if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
+  const P = ed.poems[v.pid], n = P.rows.length;
+  if (n >= 1000) { toast('لا يمكن إضافة المزيد', true); return; }
+  const o = getOrder();
+  P.rows.push({s:'', a:''});
+  const pp = o.pages[v.pid];
+  let placed = false;
+  for (const pg of pp){ const x = pg.indexOf(v.i); if (x >= 0) { pg.splice(after ? x + 1 : x, 0, n); placed = true; break; } }
+  if (!placed) pp[pp.length - 1].push(n);
+  ed.order = o; ed.orderPending = true;
+  markPending(v.pid, n, 's'); markPending(v.pid, n, 'a');
+  ed.last = {p: v.pid, i: n};
+  save(); updCount();
+  focusVerse(v.pid, n, 's');
+  toast('أضيف بيت جديد. اكتبه ثم اضغط «حفظ التعديلات»');
+}
+function removeVerse(){
+  const v = selVerse(); if (!v || !isAdded(v.pid, v.i)) return;
+  if (!confirm('حذف هذا البيت المضاف؟')) return;
+  if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
+  const o = getOrder(), seq = [].concat(...o.pages[v.pid]), x = seq.indexOf(v.i);
+  o.pages[v.pid] = o.pages[v.pid].map(pg => pg.filter(i => i !== v.i)).filter(pg => pg.length);
+  const r = ed.poems[v.pid].rows[v.i]; r.s = ''; r.a = '';
+  ed.order = o; ed.orderPending = true;
+  markPending(v.pid, v.i, 's'); markPending(v.pid, v.i, 'a');
+  const nb = seq[x - 1] !== undefined ? seq[x - 1] : seq[x + 1];
+  ed.last = {p: v.pid, i: nb !== undefined ? nb : 0};
+  save(); updCount();
+  dirty.add(v.pid); reflow(); cur = pageOf(ed.last.p, ed.last.i); render(); measure(); clampTo(true); updAdm();
+  toast('حُذف البيت. اضغط «حفظ التعديلات»');
+}
+
 /* ---------- partage, export, import ---------- */
 function buildExport(){
   return {poemes: POEMS.map(p=>{
     const P = ed.poems[p.id];
     return {id: p.id, titre: P.title, sous_titres: P.subs, signature: P.sign, date: P.date,
-      vers: P.rows.map((r,i)=>({i: i+1, s: r.s, a: r.a, modifie: r.s !== p.verses[i].s || r.a !== p.verses[i].a}))};
+      vers: P.rows.map((r,i)=>({i: i+1, s: r.s, a: r.a, modifie: r.s !== orig(p.id, i).s || r.a !== orig(p.id, i).a, ajoute: isAdded(p.id, i)}))};
   }), dernier: ed.last, ordre: getOrder()};
 }
 async function partager(){
@@ -1033,6 +1114,7 @@ function reinit(){
 window.addEventListener('resize', ()=>{ layout(false); const a = document.activeElement; if (a && a.classList && a.classList.contains('cell')) setTimeout(()=>showEl(a), 50); });
 window.addEventListener('beforeunload', e=>{ if (pendingKeys().length) { e.preventDefault(); e.returnValue = ''; } });
 updCount();
+updAdm();
 setMode(editMode);
 layout(true);
 { const a = ed.at || (ed.last ? {pid: ed.last.p, i: ed.last.i} : null); if (a) { cur = pageOf(a.pid, a.i); render(); } }
