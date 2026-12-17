@@ -21,8 +21,12 @@ button{font:inherit;cursor:pointer}
 .seg button.on{background:var(--blue);color:#fff;box-shadow:0 2px 6px rgba(15,27,61,.25)}
 .ib{flex:none;width:48px;height:52px;border:1px solid #D3D7E2;background:#fff;color:var(--blue);border-radius:14px;display:flex;align-items:center;justify-content:center}
 .ib:active{background:#F1F2F7}
-.save{display:none;width:100%;height:50px;align-items:center;justify-content:center;gap:10px;background:var(--blue);color:#fff;border:2px solid var(--gold);border-radius:14px;font-size:19px}
-body.edit .save,body.pend .save{display:flex}
+.svrow{display:none;gap:8px}
+body.edit .svrow,body.pend .svrow{display:flex}
+.svrow .ib{display:none;height:50px}
+body.edit .svrow .ib{display:flex}
+.svrow .ib:disabled{opacity:.35;cursor:default}
+.save{display:flex;flex:1;min-width:0;height:50px;align-items:center;justify-content:center;gap:10px;background:var(--blue);color:#fff;border:2px solid var(--gold);border-radius:14px;font-size:19px}
 .save:disabled{opacity:.6;cursor:wait}
 .save .nb{display:inline-flex;align-items:center;justify-content:center;min-width:26px;height:26px;padding:0 6px;border-radius:13px;background:var(--gold);color:var(--blue);font-size:15px}
 .save .nb:empty{display:none}
@@ -164,7 +168,11 @@ body.ord .hd{display:flex}
     <button class="ib" onclick="partager()" title="مشاركة" aria-label="مشاركة"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="M8.6 10.5l6.8-4"/><path d="M8.6 13.5l6.8 4"/></svg></button>
     <button class="ib" onclick="openSheet('more')" title="المزيد" aria-label="المزيد"><svg class="ic" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="12" cy="5" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="12" cy="19" r="1.8"/></svg></button>
   </div>
+  <div class="svrow">
+    <button class="ib" id="rd" onclick="redo()" title="إعادة" aria-label="إعادة" disabled><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 14l5-5-5-5"/><path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13"/></svg></button>
   <button class="save" id="sv" onclick="saveAll()" aria-label="حفظ التعديلات"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 3h11l3 3v15H5z"/><path d="M8 3v5h8V3"/><rect x="8" y="13" width="8" height="6"/></svg><span>حفظ التعديلات</span><span class="nb" id="svn"></span></button>
+    <button class="ib" id="un" onclick="undo()" title="تراجع" aria-label="تراجع" disabled><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 14l-5-5 5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg></button>
+  </div>
   <div class="adm" id="adm" aria-label="إضافة الأبيات">
     <button id="adB" onclick="insertVerse(false)"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v8M8 8h8"/><path d="M4 17h16M4 21h16"/></svg><span>بيت قبله</span></button>
     <button id="adA" onclick="insertVerse(true)"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 3h16M4 7h16"/><path d="M12 12v8M8 16h8"/></svg><span>بيت بعده</span></button>
@@ -607,6 +615,7 @@ function render(){
       const pid = c.dataset.p, i = +c.dataset.i, k = c.dataset.k;
       c.textContent = ed.poems[pid].rows[i][k];
       placeEnd(c);
+      histArm(pid);
       ed.last = {p: pid, i};
       document.querySelectorAll('tr.reprise').forEach(x=>x.classList.remove('reprise'));
       c.closest('tr').classList.add('reprise');
@@ -615,6 +624,7 @@ function render(){
     });
     c.addEventListener('input', ()=>{
       const pid = c.dataset.p, i = +c.dataset.i, k = c.dataset.k;
+      histTouch();
       ed.poems[pid].rows[i][k] = clean(c.textContent);
       const o = orig(pid, i), r = ed.poems[pid].rows[i];
       if (!isAdded(pid, i)) c.closest('tr').classList.toggle('mod', r.s !== o.s || r.a !== o.a);
@@ -633,8 +643,9 @@ function render(){
     const pid = c.dataset.p, i = +c.dataset.i, k = c.dataset.k;
     c.contentEditable = editMode ? 'true' : 'false';
     c.classList.toggle('mod', getText(pid, i, k) !== origMeta(pid, i, k));
-    c.addEventListener('focus', ()=>{ if (!editMode) return; setTimeout(()=>showEl(c), 350); });
+    c.addEventListener('focus', ()=>{ if (!editMode) return; histArm(pid); setTimeout(()=>showEl(c), 350); });
     c.addEventListener('input', ()=>{
+      histTouch();
       setText(pid, i, k, c.textContent);
       c.classList.toggle('mod', getText(pid, i, k) !== origMeta(pid, i, k));
       markPending(pid, i, k);
@@ -924,6 +935,7 @@ function toggleExp(pid){ if (expanded.has(pid)) expanded.delete(pid); else expan
 function setOrd(on){ document.body.classList.toggle('ord', on); $('ordb').classList.toggle('on', on); $('ordb').querySelector('span').textContent = on ? 'تم' : 'ترتيب'; }
 function setOrder(o){
   const keep = anchor();
+  histPush(snap(keep.pid));
   ed.order = cleanOrder(o); ed.orderPending = true; save();
   PAGES = pagesList(); cur = pageOf(keep.pid, keep.i);
   updCount(); render(); measure(); clampTo(false);
@@ -1014,7 +1026,7 @@ function closeSheets(){ document.querySelectorAll('.sheet').forEach(s=>s.classLi
 })();
 function selVerse(){
   const l = ed.last;
-  if (!l || !ed.poems[l.p] || !ed.poems[l.p].rows[l.i] || isGone(l.p, l.i)) return null;
+  if (!l || !ed.poems[l.p] || !ed.poems[l.p].rows[l.i] || ![].concat(...getOrder().pages[l.p]).includes(l.i)) return null;
   return {pid: l.p, i: l.i};
 }
 function updAdm(){
@@ -1032,6 +1044,7 @@ function insertVerse(after){
   const v = selVerse(); if (!v) { toast('اختر بيتا أولا', true); return; }
   if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
   const P = ed.poems[v.pid], n = P.rows.length;
+  if (n < 1000) histPush(snap(v.pid));
   if (n >= 1000) { toast('لا يمكن إضافة المزيد', true); return; }
   const o = getOrder();
   P.rows.push({s:'', a:''});
@@ -1050,6 +1063,7 @@ function removeVerse(){
   const v = selVerse(); if (!v || !isAdded(v.pid, v.i)) return;
   if (!confirm('حذف هذا البيت المضاف؟')) return;
   if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
+  histPush(snap(v.pid));
   const o = getOrder(), seq = [].concat(...o.pages[v.pid]), x = seq.indexOf(v.i);
   o.pages[v.pid] = o.pages[v.pid].map(pg => pg.filter(i => i !== v.i)).filter(pg => pg.length);
   const r = ed.poems[v.pid].rows[v.i]; r.s = ''; r.a = '';
@@ -1061,6 +1075,56 @@ function removeVerse(){
   dirty.add(v.pid); reflow(); cur = pageOf(ed.last.p, ed.last.i); render(); measure(); clampTo(true); updAdm();
   toast('حُذف البيت. اضغط «حفظ التعديلات»');
 }
+
+/* ---------- annuler / rétablir ----------
+   Historique de la séance (en mémoire). Chaque étape garde l'état d'un poème et l'ordre avant la modification.
+   Une étape = une saisie dans une case (du focus au départ), un vers ajouté ou supprimé, un déplacement.
+   Revenir en arrière marque les cases changées « en attente » : « حفظ التعديلات » les renvoie au serveur. */
+const HMAX = 100;
+let UNDO = [], REDO = [], armed = null;
+function snap(pid){ return {pid, poem: JSON.stringify(ed.poems[pid]), order: JSON.stringify(ed.order || null), last: Object.assign({}, ed.last)}; }
+function updHist(){ $('un').disabled = !UNDO.length; $('rd').disabled = !REDO.length; }
+function histPush(sn){ UNDO.push(sn); if (UNDO.length > HMAX) UNDO.shift(); REDO = []; armed = null; updHist(); }
+function histArm(pid){ armed = snap(pid); }
+function histTouch(){ if (armed) { const a = armed; histPush(a); } }
+function restore(sn){
+  const back = snap(sn.pid), pid = sn.pid;
+  const P = ed.poems[pid], Q = JSON.parse(sn.poem);
+  /* un vers ajouté ne disparaît jamais du tableau : il redevient vide (donc caché) */
+  while (Q.rows.length < P.rows.length) Q.rows.push({s:'', a:''});
+  Q.rows.forEach((r, i)=>['s','a'].forEach(k=>{ if ((P.rows[i] || {})[k] !== r[k]) markPending(pid, i, k); }));
+  if ((Q.title || '') !== (P.title || '')) markPending(pid, 0, 't');
+  if ((Q.sign || '') !== (P.sign || '')) markPending(pid, 0, 'g');
+  const qs = Q.subs || [], ps = P.subs || [];
+  for (let j = 0; j < Math.max(qs.length, ps.length); j++) if ((qs[j] || '') !== (ps[j] || '')) markPending(pid, j, 'u');
+  ed.poems[pid] = Q;
+  if (JSON.stringify(ed.order || null) !== sn.order) { ed.order = JSON.parse(sn.order); ed.orderPending = true; }
+  ed.last = sn.last;
+  save(); updCount();
+  delete MEAS[pid]; reflow();
+  const l = selVerse() || {pid, i: [].concat(...getOrder().pages[pid])[0]};
+  cur = pageOf(l.pid, l.i); render(); measure(); clampTo(true); updAdm();
+  return back;
+}
+function undo(){
+  if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
+  armed = null;
+  const sn = UNDO.pop(); if (!sn) return;
+  REDO.push(restore(sn)); updHist();
+}
+function redo(){
+  if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
+  armed = null;
+  const sn = REDO.pop(); if (!sn) return;
+  UNDO.push(restore(sn)); updHist();
+}
+document.addEventListener('keydown', e=>{
+  if (!editMode || !(e.ctrlKey || e.metaKey)) return;
+  if (document.activeElement && document.activeElement.isContentEditable) return;   // dans une case : annulation du navigateur
+  const k = e.key.toLowerCase();
+  if (k === 'z' && !e.shiftKey) { e.preventDefault(); undo(); }
+  else if (k === 'y' || (k === 'z' && e.shiftKey)) { e.preventDefault(); redo(); }
+});
 
 /* ---------- partage, export, import ---------- */
 function buildExport(){
@@ -1107,6 +1171,7 @@ function importer(inp){
 }
 function reinit(){
   if (!confirm('العودة إلى النص الأصلي؟ ستُمحى التعديلات غير المحفوظة على هذا الجهاز.')) return;
+  UNDO = []; REDO = []; armed = null; updHist();
   const z = ed.zoom; ed = defaults(); ed.zoom = z; MEAS = {}; ed.at = null; PAGES = [{segs: [], pid: POEMS[0].id, idx: [0]}]; save(); updCount(); layout(true); cur = 0; render();
 }
 
